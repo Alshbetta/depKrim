@@ -50,6 +50,8 @@ function startOllamaMonitor() {
 
 // ─── Схема БД ─────────────────────────────────────────
 let schemaRequest = 0;
+let workspaceSchema = {};
+let selectedTable = '';
 
 async function loadSchema(refresh = false) {
     const requestId = ++schemaRequest;
@@ -59,6 +61,7 @@ async function loadSchema(refresh = false) {
         const data = await res.json();
         if (requestId !== schemaRequest || user !== currentUser) return;
         if (data.error) {
+            renderSchema({});
             updateSchemaDiagram(null, '', data.error);
             document.getElementById("schemaTree").innerHTML =
                 `<div class="schema-error">${escapeHtml(data.error)}</div>`;
@@ -68,12 +71,13 @@ async function loadSchema(refresh = false) {
         updateSchemaDiagram(data.schema, data.connection?.name ?? 'ГрГУ имени Янки Купалы');
         document.getElementById('schemaLabel').textContent = data.connection ? `${data.connection.name} · таблицы` : 'ГрГУ · таблицы';
         document.getElementById('databaseName').textContent = data.connection ? data.connection.name : 'ГрГУ имени Янки Купалы';
-        document.getElementById('databaseNote').textContent = data.connection ? `${data.connection.kind} · Только чтение` : 'Учебная база · Студенты, преподаватели и оценки вымышлены';
+        document.getElementById('databaseNote').textContent = data.connection ? `${data.connection.kind} · Только чтение` : 'SQLite · Учебная база';
         document.getElementById('questionInput').placeholder = data.connection ? 'Задайте вопрос по таблицам подключённой базы…' : 'Например: покажи студентов специальности Кибербезопасность...';
         const emptyText = document.querySelector('#emptyState p');
         if (emptyText) emptyText.textContent = data.connection ? `Задайте вопрос к базе «${data.connection.name}»` : 'Задайте вопрос к учебной базе ГрГУ имени Янки Купалы';
     } catch {
         if (requestId !== schemaRequest || user !== currentUser) return;
+        renderSchema({});
         updateSchemaDiagram(null, '', 'Сервер недоступен');
         document.getElementById("schemaTree").innerHTML =
             '<div class="schema-error">Сервер недоступен</div>';
@@ -81,49 +85,157 @@ async function loadSchema(refresh = false) {
 }
 
 function renderSchema(schema) {
-    const container = document.getElementById("schemaTree");
+    workspaceSchema = schema;
+    const container = document.getElementById('schemaTree');
+    container.replaceChildren();
     const entries = Object.entries(schema);
-    if (entries.length === 0) {
-        container.innerHTML = '<div class="schema-error">Таблицы не найдены</div>';
-        return;
+    for (const [name, info] of entries) {
+        const item = document.createElement('div');
+        item.className = 'table-item';
+        item.dataset.table = name;
+        const foreign = new Set((info.foreign_keys ?? []).flatMap(key => key.columns));
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'table-header';
+        button.setAttribute('aria-expanded', 'false');
+        button.title = name;
+        button.innerHTML = '<span class="table-grid-icon" aria-hidden="true">▦</span>' +
+            '<span class="table-name">' + escapeHtml(name) + '</span>' +
+            '<span class="table-count">' + escapeHtml(info.row_count) + '</span>' +
+            '<span class="table-chevron" aria-hidden="true">›</span>';
+        button.addEventListener('click', () => {
+            const opened = item.classList.toggle('open');
+            button.setAttribute('aria-expanded', String(opened));
+            selectStructureTable(name);
+        });
+        const list = document.createElement('div');
+        list.className = 'columns-list';
+        for (const col of info.columns) {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'col-row';
+            row.title = col.name + ' · ' + col.type;
+            row.innerHTML = '<span class="col-name">' + escapeHtml(col.name) + '</span>' +
+                '<span class="col-type">' + escapeHtml(col.type) + '</span>' +
+                '<span class="col-pk">' + [col.pk ? 'PK' : '', foreign.has(col.name) ? 'FK' : ''].filter(Boolean).join('/') + '</span>';
+            row.addEventListener('click', () => {
+                switchTab('structure');
+                selectStructureTable(name, col.name);
+            });
+            list.append(row);
+        }
+        item.append(button, list);
+        container.append(item);
     }
-    container.innerHTML = "";
-    for (const [tableName, info] of entries) {
-        const item = document.createElement("div");
-        item.className = "table-item";
-        const colsHtml = info.columns.map(col => `
-            <div class="col-row">
-                ${col.pk ? '<span class="col-pk">PK</span>' : '<span class="col-spacer"></span>'}
-                <span class="col-name">${escapeHtml(col.name)}</span>
-                <span class="col-type">${escapeHtml(col.type)}</span>
-            </div>
-        `).join("");
+    selectedTable = schema[selectedTable] ? selectedTable : (entries[0]?.[0] ?? '');
+    if (selectedTable) selectStructureTable(selectedTable);
+    else {
+        document.getElementById('structureSubtitle').textContent = 'В этой базе нет таблиц';
+        document.getElementById('structureFields').replaceChildren();
+        document.getElementById('fieldInspector').textContent = '';
+    }
+    filterSchema();
+}
 
-        item.innerHTML = `
-            <div class="table-header" onclick="toggleTable(this)">
-                <span class="table-dot"></span>
-                <span class="table-name">${escapeHtml(tableName)}</span>
-                <span class="table-count">${info.row_count}</span>
-                <span class="table-chevron">&#9654;</span>
-            </div>
-            <div class="columns-list">${colsHtml}</div>
-        `;
-        container.appendChild(item);
+function filterSchema() {
+    const search = document.getElementById('schemaSearch').value.trim().toLocaleLowerCase();
+    let visible = 0;
+    for (const item of document.querySelectorAll('#schemaTree .table-item')) {
+        const name = item.dataset.table;
+        const columns = workspaceSchema[name]?.columns ?? [];
+        const matches = !search || name.toLocaleLowerCase().includes(search) ||
+            columns.some(col => col.name.toLocaleLowerCase().includes(search));
+        item.hidden = !matches;
+        if (matches) visible++;
+    }
+    document.getElementById('schemaSearchEmpty').classList.toggle('hidden', visible > 0);
+}
+document.getElementById('schemaSearch').addEventListener('input', filterSchema);
+
+function selectStructureTable(name, field) {
+    const info = workspaceSchema[name];
+    if (!info) return;
+    selectedTable = name;
+    for (const item of document.querySelectorAll('#schemaTree .table-item')) {
+        item.classList.toggle('selected', item.dataset.table === name);
+    }
+    document.getElementById('structureSubtitle').textContent = name +
+        (typeof info.row_count === 'number' ? ' · ' + info.row_count + ' ' + declension(info.row_count) : '');
+    const container = document.getElementById('structureFields');
+    container.replaceChildren();
+    const hub = document.createElement('div');
+    hub.className = 'structure-hub';
+    hub.textContent = name;
+    container.append(hub);
+    const branch = document.createElement('div');
+    branch.className = 'field-branches';
+    const links = info.foreign_keys ?? [];
+    for (const col of info.columns) {
+        const fk = links.find(key => key.columns.includes(col.name));
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'field-node';
+        row.dataset.field = col.name;
+        row.innerHTML = '<span>' + escapeHtml(col.name) + '</span><span class="field-type">' +
+            escapeHtml(col.type || '—') + '</span><span class="field-key">' +
+            [col.pk ? 'PK' : '', fk ? 'FK' : ''].filter(Boolean).join('/') + '</span>';
+        row.addEventListener('click', () => inspectStructureField(name, col.name));
+        branch.append(row);
+    }
+    container.append(branch);
+    inspectStructureField(name, field ?? info.columns[0]?.name);
+}
+
+function inspectStructureField(table, field) {
+    const info = workspaceSchema[table];
+    const col = info.columns.find(column => column.name === field);
+    if (!col) return;
+    document.querySelectorAll('.field-node').forEach(node => node.classList.toggle('selected', node.dataset.field === field));
+    const inspector = document.getElementById('fieldInspector');
+    inspector.innerHTML = '<h2>' + escapeHtml(field) + '</h2><dl><dt>Таблица</dt><dd>' +
+        escapeHtml(table) + '</dd><dt>Тип</dt><dd>' + escapeHtml(col.type || '—') +
+        '</dd><dt>Первичный ключ</dt><dd>' + (col.pk ? 'Да' : 'Нет') + '</dd></dl>';
+    const links = (info.foreign_keys ?? []).filter(key => key.columns.includes(field));
+    for (const link of links) {
+        const label = document.createElement('p');
+        label.className = 'field-relation';
+        label.textContent = 'Внешний ключ → ' + link.table + ' (' + link.referred_columns.join(', ') + ')';
+        const button = document.createElement('button');
+        button.className = 'btn-sm';
+        button.textContent = 'Открыть ' + link.table;
+        button.addEventListener('click', () => {
+            document.getElementById('schemaSearch').value = '';
+            filterSchema();
+            selectStructureTable(link.table, link.referred_columns[0]);
+        });
+        inspector.append(label, button);
+    }
+    if (!links.length) {
+        const note = document.createElement('p');
+        note.className = 'side-hint';
+        note.textContent = 'Внешний ключ для этого поля не задан.';
+        inspector.append(note);
     }
 }
 
-function toggleTable(header) {
-    header.closest(".table-item").classList.toggle("open");
-}
-
-// ─── Вкладки ──────────────────────────────────────────
+// ─── Разделы рабочей области ──────────────────────────
 function switchTab(tabName) {
-    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-    event.target.classList.add("active");
-    document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
-    document.getElementById(tabName + "Panel").classList.add("active");
-    if (tabName === "history") loadHistory();
-    if (tabName === "favorites") loadFavorites();
+    const app = document.getElementById('mainApp');
+    const changed = app.dataset.view !== tabName;
+    app.dataset.view = tabName;
+    if (changed) document.querySelector('.main').scrollTop = 0;
+    document.querySelectorAll('.workspace-nav .tab').forEach(tab => {
+        const active = tab.dataset.view === tabName;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-current', active ? 'page' : 'false');
+    });
+    document.querySelectorAll('.workspace-view').forEach(panel => {
+        panel.classList.toggle('hidden', panel.id !== tabName + 'Panel');
+    });
+    document.getElementById('schemaDiagram').classList.toggle('hidden', tabName !== 'diagram');
+    document.querySelector('.account-menu').open = false;
+    if (tabName === 'history') loadHistory();
+    if (tabName === 'favorites') loadFavorites();
 }
 
 // ─── История ──────────────────────────────────────────
@@ -326,7 +438,7 @@ async function handleSend() {
         showError("Не удалось подключиться к серверу. Убедитесь что запущен app.py");
     } finally {
         btn.disabled = false;
-        btn.textContent = "Сгенерировать SQL";
+        btn.textContent = "Сформировать SQL";
     }
 }
 
@@ -370,6 +482,7 @@ function renderExecution(result, sqlId, tblId, executedSQL) {
 }
 
 function renderResult(data, {saved = false, manual = false} = {}) {
+    switchTab('queries');
     const zone = document.getElementById('resultsZone');
     const card = document.createElement('div');
     card.className = 'result-card';
@@ -383,7 +496,7 @@ function renderResult(data, {saved = false, manual = false} = {}) {
         const label = manual ? 'SQL для выполнения' : saved ? 'Сохранённый SQL' : 'Сгенерированный SQL';
         html += `<div class="sql-block"><div class="block-label" id="label_${sqlId}">${label}</div><textarea class="sql-textarea" id="${sqlId}" aria-labelledby="label_${sqlId}" spellcheck="false">${escapeHtml(data.sql)}</textarea><div class="sql-actions"><button class="btn-sm primary" onclick="runSQL('${sqlId}', '${tblId}')">Проверить / выполнить</button><button class="btn-sm" onclick="copySQL('${sqlId}', this)">Копировать</button><button class="btn-sm star" data-favorite>★ В избранное</button></div></div>`;
     }
-    html += `<div class="table-block" id="${tblId}"></div>`;
+    html += `<div class="table-block" id="${tblId}" aria-label="Результат запроса"></div>`;
     card.innerHTML = html;
     zone.insertBefore(card, zone.firstChild);
     card.querySelector('[data-favorite]')?.addEventListener('click', () => {

@@ -34,88 +34,97 @@
             <button class="btn-sm" type="button" onclick="handleLogout()">Выйти</button>
         </form>
     </main>
-    <div class="app hidden" id="mainApp">
-        <aside class="sidebar">
-            <div class="brand">
-                <div class="brand-icon">
-                    <svg viewBox="0 0 24 24" fill="white">
-                        <path d="M2 20h20v-4H2v4zm2-3h2v2H4v-2zM2 4v4h20V4H2zm4 3H4V5h2v2zm-4 7h20v-4H2v4zm2-3h2v2H4v-2z"/>
-                    </svg>
+    <div class="app hidden" id="mainApp" data-view="queries">
+        <header class="app-header">
+            <a class="brand" href="#" onclick="switchTab('queries'); return false" aria-label="SQL Конструктор — рабочая область">
+                <svg class="brand-mark" viewBox="0 0 40 32" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <rect x="2" y="3" width="15" height="10" rx="2"/><rect x="2" y="19" width="15" height="10" rx="2"/>
+                    <rect x="25" y="3" width="13" height="10" rx="2"/><path d="M17 8h8M9 13v6"/>
+                </svg>
+                <span class="brand-name">SQL Конструктор</span>
+            </a>
+            <nav class="workspace-nav" aria-label="Разделы приложения">
+                <button class="tab active" data-view="queries" onclick="switchTab('queries')">Запросы</button>
+                <button class="tab" data-view="structure" onclick="switchTab('structure')">Структура</button>
+                <button class="tab" data-view="diagram" id="schemaDiagramButton">Схема связей</button>
+                <button class="tab" data-view="history" onclick="switchTab('history')">История</button>
+                <button class="tab" data-view="favorites" onclick="switchTab('favorites')">Избранное</button>
+            </nav>
+            <p id="ollamaStatus" class="ollama-status" data-state="checking" role="status">Проверяем Ollama…</p>
+            <details class="account-menu">
+                <summary><svg class="profile-icon" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M3 24v-3a9 9 0 0 1 18 0v3Z"/></svg><span id="currentUserName">Профиль</span><span aria-hidden="true">⌄</span></summary>
+                <div class="account-actions">
+                    <button id="adminButton" class="btn-sm hidden" onclick="showAdminPanel()">Пользователи</button>
+                    <button id="auditButton" class="btn-sm hidden" onclick="showAuditPanel()">Журнал действий</button>
+                    <button id="connectionsButton" class="btn-sm hidden" onclick="showConnections()">Подключения к базам</button>
+                    <button class="btn-sm" onclick="showPasswordScreen()">Сменить пароль</button>
+                    <button class="btn-sm" onclick="handleLogout()">Выйти</button>
                 </div>
-                <div>
-                    <div class="brand-name">SQL Конструктор</div>
-                    <div class="brand-sub" id="currentUserName">Вопрос → SQL → Результат</div>
-                </div>
-            </div>
-            
-            <div class="tabs">
-                <button class="tab active" onclick="switchTab('structure')">Структура</button>
-                <button class="tab" onclick="switchTab('history')">История</button>
-                <button class="tab" onclick="switchTab('favorites')">Избранное</button>
-            </div>
-            
-            <div class="tab-panel active" id="structurePanel">
-                <div class="section-label" id="schemaLabel">ГрГУ · таблицы</div>
-                <button id="schemaDiagramButton" class="btn-sm schema-diagram-button" type="button">Диаграмма связей</button>
-                <div id="schemaTree" class="schema-loading">Загрузка…</div>
-            </div>
-            
-            <div class="tab-panel" id="historyPanel">
-                <div class="section-label section-label-row">
-                    <span>Последние запросы</span>
-                    <button class="btn-link" onclick="clearHistory()">Очистить</button>
-                </div>
-                <div id="historyList"></div>
-            </div>
-            
-            <div class="tab-panel" id="favoritesPanel">
-                <div class="section-label">Сохранённые запросы</div>
-                <div id="favoritesList"></div>
-            </div>
-            <div class="account-actions">
-                <button id="adminButton" class="btn-sm hidden" onclick="showAdminPanel()">Управление пользователями</button>
-                <button id="auditButton" class="btn-sm hidden" onclick="showAuditPanel()">Журнал действий</button>
-                <button id="connectionsButton" class="btn-sm hidden" onclick="showConnections()">Подключения к базам</button>
-                <button class="btn-sm" onclick="showPasswordScreen()">Сменить пароль</button>
-                <button class="btn-sm" onclick="handleLogout()">Выйти</button>
-            </div>
+            </details>
+        </header>
+        <aside class="sidebar" aria-label="Таблицы выбранной базы">
+            <div class="source-heading"><span class="source-icon" aria-hidden="true">▦</span><strong id="databaseName">{{ university }}</strong></div>
+            <p class="source-note" id="databaseNote">SQLite · Учебная база</p>
+            <label class="schema-search"><span aria-hidden="true">⌕</span><input id="schemaSearch" type="search" placeholder="Поиск таблицы или поля" aria-label="Поиск таблицы или поля"></label>
+            <div class="section-label" id="schemaLabel">ГрГУ · таблицы</div>
+            <div id="schemaTree" class="schema-loading">Загрузка…</div>
+            <p id="schemaSearchEmpty" class="side-hint hidden">Ничего не найдено</p>
         </aside>
-        
         <main class="main">
-            <div class="input-zone">
-                <div class="university-context"><strong id="databaseName">{{ university }}</strong><span id="databaseNote">Учебная база · Студенты, преподаватели и оценки вымышлены</span></div>
-                <p id="ollamaStatus" class="ollama-status" data-state="checking" role="status">Проверяем Ollama…</p>
-                <div class="input-row">
-                    <textarea id="questionInput" placeholder="Например: покажи студентов специальности Кибербезопасность..."></textarea>
-                    <button id="sendBtn" class="btn-send" onclick="handleSend()">Сгенерировать SQL</button>
-                </div>
-                <div class="input-footer">
-                    <button id="examplesBtn" class="btn-examples">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75l-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H8c0-2.21 1.79-4 4-4s4 1.79 4 4c0 .88-.36 1.68-.93 2.25z"/>
-                        </svg>
-                        Примеры
-                    </button>
-                    <button class="btn-examples" type="button" onclick="renderResult({sql: ''}, {manual: true})">Ввести SQL</button>
-                    <div class="hint-text">Enter — отправить &nbsp;·&nbsp; Shift+Enter — новая строка</div>
-                </div>
-                <div id="examplesDropdown" class="examples-dropdown"></div>
-            </div>
-            
-            <div class="results-zone" id="resultsZone">
-                <div class="empty-state" id="emptyState">
-                    <div class="empty-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                        </svg>
+            <section id="queriesPanel" class="workspace-view">
+                <div class="input-zone">
+                    <div class="input-heading"><label for="questionInput">Вопрос к базе</label><button class="btn-sm" type="button" onclick="renderResult({sql: ''}, {manual: true})">Ввести SQL</button></div>
+                    <textarea id="questionInput" placeholder="Например: покажи студентов группы СДП-КБ-231"></textarea>
+                    <div class="input-footer">
+                        <button id="examplesBtn" class="btn-examples">Примеры запросов</button>
+                        <span class="hint-text">Enter — отправить · Shift+Enter — новая строка</span>
+                        <button id="sendBtn" class="btn-send" onclick="handleSend()">Сформировать SQL</button>
                     </div>
-                    <p>Задайте вопрос к учебной базе ГрГУ имени Янки Купалы</p>
-                    <p class="empty-sub">Поддерживается русский и английский язык</p>
+                    <div id="examplesDropdown" class="examples-dropdown"></div>
                 </div>
-            </div>
+                <div class="results-zone" id="resultsZone">
+                    <div class="empty-state" id="emptyState"><div class="empty-query-mark" aria-hidden="true">SELECT</div><p>Задайте вопрос или введите SQL</p><p class="empty-sub">Результат появится здесь</p></div>
+                </div>
+            </section>
+            <section id="structurePanel" class="workspace-view hidden">
+                <div class="view-heading"><div><h1>Структура таблицы</h1><p id="structureSubtitle">Выберите таблицу слева</p></div><button class="btn-sm" type="button" onclick="openSchemaDiagram()">Показать все связи</button></div>
+                <div class="structure-workspace"><div id="structureFields" class="structure-fields"><p class="side-hint">В выбранной базе пока нет таблиц.</p></div><aside id="fieldInspector" class="field-inspector" aria-live="polite">Выберите поле, чтобы посмотреть его тип и связи.</aside></div>
+            </section>
+            <section id="historyPanel" class="workspace-view saved-view hidden">
+                <div class="view-heading"><h1>История запросов</h1><button class="btn-sm" onclick="clearHistory()">Очистить историю</button></div>
+                <div id="historyList"></div>
+            </section>
+            <section id="favoritesPanel" class="workspace-view saved-view hidden"><div class="view-heading"><h1>Избранное</h1></div><div id="favoritesList"></div></section>
         </main>
+    <section id="schemaDiagram" class="schema-page hidden" aria-labelledby="schemaDiagramTitle">
+        <div class="admin-heading">
+            <div><div class="auth-eyebrow" id="schemaDiagramSource"></div><h2 id="schemaDiagramTitle">Схема связей</h2></div>
+            <button class="btn-sm" id="schemaDiagramClose" type="button">К запросам</button>
+        </div>
+        <div class="schema-diagram-tools">
+            <label class="graph-search">Поиск <input id="schemaGraphSearch" type="search" placeholder="Название таблицы" aria-label="Найти таблицу на графе"></label>
+            <label>Таблица <select id="schemaDiagramTable"></select></label>
+            <label><input type="checkbox" id="schemaDiagramNeighbors"> Только связанные</label>
+            <div class="schema-zoom">
+                <button class="btn-sm" id="schemaZoomOut" type="button" aria-label="Уменьшить масштаб">−</button>
+                <button class="btn-sm" id="schemaZoomReset" type="button" title="Вернуть исходный масштаб">100%</button>
+                <button class="btn-sm" id="schemaZoomIn" type="button" aria-label="Увеличить масштаб">+</button>
+            </div>
+            <button class="btn-sm" id="schemaDiagramFit" type="button">Вместить всё</button>
+            <button class="btn-sm" id="schemaDiagramRefresh" type="button">Обновить схему</button>
+            <button class="btn-sm" id="schemaFullscreen" type="button">На весь экран</button>
+        </div>
+        <p class="schema-diagram-status" id="schemaDiagramStatus" role="status"></p>
+        <div class="graph-workspace">
+        <div class="schema-diagram-viewport" id="schemaDiagramViewport" tabindex="0" aria-label="Граф таблиц. Перетаскивайте узлы и фон, используйте колёсико для масштаба.">
+            <svg id="schemaDiagramSvg" role="group" aria-label="Таблицы и внешние ключи"></svg>
+        </div>
+        <aside class="schema-diagram-details" id="schemaDiagramDetails" aria-live="polite"></aside>
+        </div>
+        <p class="graph-help">Перетащите таблицу или фон · Колёсико — масштаб · 0 — вместить всё · Escape — снять выделение</p>
+    </section>
     </div>
-    
+
     <dialog id="adminDialog" class="admin-dialog">
         <div class="admin-heading"><div><div class="auth-eyebrow">АДМИНИСТРИРОВАНИЕ</div><h2>Пользователи</h2></div><button class="btn-sm" onclick="document.getElementById('adminDialog').close()">Закрыть</button></div>
         <form id="addUserForm" class="add-user-form">
@@ -163,27 +172,6 @@
         </form>
         <p class="form-error" id="connectionError" role="alert"></p>
         <p id="connectionStatus" role="status"></p>
-    </dialog>
-    <dialog id="schemaDiagram" class="admin-dialog schema-dialog" aria-labelledby="schemaDiagramTitle">
-        <div class="admin-heading">
-            <div><div class="auth-eyebrow" id="schemaDiagramSource"></div><h2 id="schemaDiagramTitle">Диаграмма связей</h2></div>
-            <button class="btn-sm" id="schemaDiagramClose" type="button">Закрыть</button>
-        </div>
-        <div class="schema-diagram-tools">
-            <label>Таблица <select id="schemaDiagramTable"></select></label>
-            <label><input type="checkbox" id="schemaDiagramNeighbors"> Только связанные</label>
-            <div class="schema-zoom">
-                <button class="btn-sm" id="schemaZoomOut" type="button" aria-label="Уменьшить масштаб">−</button>
-                <button class="btn-sm" id="schemaZoomReset" type="button" title="Вернуть исходный масштаб">100%</button>
-                <button class="btn-sm" id="schemaZoomIn" type="button" aria-label="Увеличить масштаб">+</button>
-            </div>
-            <button class="btn-sm" id="schemaDiagramRefresh" type="button">Обновить схему</button>
-        </div>
-        <p class="schema-diagram-status" id="schemaDiagramStatus" role="status"></p>
-        <div class="schema-diagram-viewport" id="schemaDiagramViewport" tabindex="0" aria-label="Прокручиваемая схема таблиц">
-            <svg id="schemaDiagramSvg" role="group" aria-label="Таблицы и внешние ключи"></svg>
-        </div>
-        <div class="schema-diagram-details" id="schemaDiagramDetails" aria-live="polite"></div>
     </dialog>
     <dialog id="sqlModal" class="admin-dialog saved-sql-dialog" aria-labelledby="savedSqlTitle">
         <div class="admin-heading">

@@ -5,6 +5,12 @@ const roleNames = {guest: 'Гость', analyst: 'Аналитик', operator: '
 
 function showAuthScreen(id) {
     resetSchemaDiagram();
+    switchTab('queries');
+    document.getElementById('schemaSearch').value = '';
+    workspaceSchema = {};
+    selectedTable = '';
+    document.getElementById('structureFields').replaceChildren();
+    document.getElementById('fieldInspector').textContent = '';
     stopOllamaMonitor();
     if (id === 'loginScreen') {
         currentUser = null;
