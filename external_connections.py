@@ -263,8 +263,9 @@ def run_external(row, sql, *, explain=False):
                              timeout=current_app.config['SQL_TIMEOUT_SECONDS'])
     try:
         with readonly_connection(config) as conn:
+            # PostgreSQL cannot DECLARE a server-side cursor for EXPLAIN.
             cursor = conn.exec_driver_sql(('EXPLAIN ' if explain else '') + sql,
-                                          execution_options={'stream_results': True, 'max_row_buffer': 1001})
+                                          execution_options={'stream_results': not explain, 'max_row_buffer': 1001})
             try:
                 columns = list(cursor.keys())
                 rows = [[json_value(v) for v in row] for row in cursor.fetchmany(1001)]

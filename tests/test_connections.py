@@ -185,6 +185,26 @@ class ConnectionTests(unittest.TestCase):
             for sql in ['DELETE FROM books', 'SELECT pg_read_file(\'/etc/passwd\')', 'SELECT * INTO OUTFILE \'x\' FROM books']:
                 self.assertEqual(run_external({'kind': kind}, sql)['status'], 403)
 
+    def test_postgres_explain_does_not_use_server_cursor(self):
+        conn = MagicMock()
+
+        def execute(sql, *, execution_options):
+            if sql.startswith('EXPLAIN ') and execution_options['stream_results']:
+                raise RuntimeError('EXPLAIN cannot be used in DECLARE CURSOR')
+            cursor = MagicMock()
+            cursor.keys.return_value = ['QUERY PLAN']
+            cursor.fetchmany.return_value = [('Seq Scan on customers',)]
+            return cursor
+
+        conn.exec_driver_sql.side_effect = execute
+        with self.app.app_context(), patch('external_connections.decrypt_config', return_value={'kind': 'postgresql'}), patch('external_connections.readonly_connection') as opened:
+            opened.return_value.__enter__.return_value = conn
+            result = run_external({}, 'SELECT * FROM customers', explain=True)
+            self.assertNotIn('error', result)
+            self.assertEqual(result['count'], 1)
+            run_external({}, 'SELECT * FROM customers')
+            self.assertTrue(conn.exec_driver_sql.call_args.kwargs['execution_options']['stream_results'])
+
     def test_remote_result_limits_types_timeout_and_error_redaction(self):
         config = {'kind': 'postgresql'}
         conn = MagicMock()
